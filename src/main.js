@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { creaPizzico } from './pizzico.js';
 import { creaPunti } from './punti.js';
 import { caricaRilevatori } from './rilevatori.js';
+import { creaRiquadri } from './riquadri.js';
 import { creaProiezione } from './schermo.js';
 import { avviaWebcam } from './webcam.js';
 
@@ -11,6 +13,21 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('scena'), alpha: true, anti
 const scena = new THREE.Scene();
 const camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1); // 1 unità = 1 pixel, y verso il basso
 const aggiornaPunti = creaPunti(scena);
+
+const riquadri = creaRiquadri($('riquadri'), (quanti) => {
+  $('cancella').hidden = quanti === 0;
+  $('aiuto').hidden = quanti > 0;
+});
+const aggiornaPizzico = creaPizzico({
+  inizio: riquadri.inizia,
+  trascina: riquadri.trascina,
+  fine: riquadri.fissa,
+});
+$('cancella').addEventListener('click', riquadri.cancella);
+
+// Sui telefoni con poca memoria la grafica può essere tolta: si riparte da capo.
+renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
+renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
 
 function ridimensiona() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -37,9 +54,12 @@ function ciclo() {
   if (video.readyState < 2 || video.currentTime === ultimoFotogramma) return;
   ultimoFotogramma = video.currentTime;
 
-  const { viso, mani } = rileva(video, performance.now());
+  const tempo = performance.now();
+  const { viso, mani, maniMondo } = rileva(video, tempo);
   const proietta = creaProiezione(video, innerWidth, innerHeight);
-  aggiornaPunti(viso?.map(proietta), mani.map((m) => m.map(proietta)));
+  const maniSchermo = mani.map((m) => m.map(proietta));
+  aggiornaPizzico(maniSchermo, maniMondo, tempo);
+  aggiornaPunti(viso?.map(proietta), maniSchermo, renderer.getPixelRatio());
   renderer.render(scena, camera);
 
   fotogrammi++;
@@ -69,6 +89,7 @@ async function avvia() {
       });
     }
     avvisa('');
+    $('aiuto').hidden = !$('cancella').hidden;
     renderer.setAnimationLoop(ciclo);
   } catch (e) {
     console.error(e);

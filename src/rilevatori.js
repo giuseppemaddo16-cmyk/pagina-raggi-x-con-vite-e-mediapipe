@@ -25,8 +25,9 @@ export async function caricaRilevatori() {
   const mani = await crea(HandLandmarker, motore,
     `${MODELLI}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, { numHands: 2 });
 
-  return (video, tempo) => ({
-    viso: viso.detectForVideo(video, tempo).faceLandmarks[0] ?? null,
-    mani: mani.detectForVideo(video, tempo).landmarks,
-  });
+  return (video, tempo) => {
+    const { faceLandmarks } = viso.detectForVideo(video, tempo);
+    const { landmarks, worldLandmarks } = mani.detectForVideo(video, tempo);
+    return { viso: faceLandmarks[0] ?? null, mani: landmarks, maniMondo: worldLandmarks };
+  };
 }
