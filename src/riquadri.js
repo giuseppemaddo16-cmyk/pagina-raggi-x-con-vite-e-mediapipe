@@ -1,10 +1,12 @@
 const LATO_MINIMO = 40; // pixel: sotto è un pizzico per sbaglio
+const SPAZIO_DATI = 112;
 
 const limita = (v) => Math.min(1, Math.max(0, v));
 
 // I riquadri sono in frazioni dello schermo (0..1), così reggono rotazione e ridimensionamento.
 export function creaRiquadri(contenitore, alCambio) {
   let fissi = [];
+  let numero = 0;
   const inCorso = new Map(); // id della mano -> riquadro che sta disegnando
 
   const frazione = (p) => ({ x: limita(p.x / innerWidth), y: limita(p.y / innerHeight) });
@@ -20,12 +22,25 @@ export function creaRiquadri(contenitore, alCambio) {
   }
 
   return {
+    // Tutti i riquadri, anche quelli in corso, in pixel.
+    elenco: () => [...fissi, ...inCorso.values()].map((r) => ({
+      r, x: r.x * innerWidth, y: r.y * innerHeight, w: r.w * innerWidth, h: r.h * innerHeight,
+    })),
+    // Scrive i dati a lato: a destra se c'è posto, poi a sinistra, altrimenti dentro.
+    scriviDati({ r, x, w, h }, righe) {
+      const testo = [`${r.nome}  ${Math.round(w)}×${Math.round(h)}`, ...righe].join('\n');
+      if (r.dati.textContent !== testo) r.dati.textContent = testo;
+      r.dati.dataset.lato = x + w + SPAZIO_DATI < innerWidth ? 'destra' : x > SPAZIO_DATI ? 'sinistra' : 'dentro';
+    },
     inizia(id, punto) {
       const a = frazione(punto);
       const el = document.createElement('div');
       el.className = 'riquadro in-corso';
+      const dati = document.createElement('p');
+      dati.className = 'dati';
+      el.append(document.createElement('i'), dati);
       contenitore.append(el);
-      const r = { el, a, b: a };
+      const r = { el, dati, nome: String(++numero).padStart(2, '0'), a, b: a };
       inCorso.set(id, r);
       disegna(r);
     },
@@ -41,6 +56,7 @@ export function creaRiquadri(contenitore, alCambio) {
       inCorso.delete(id);
       if (r.w * innerWidth < LATO_MINIMO || r.h * innerHeight < LATO_MINIMO) {
         r.el.remove();
+        numero--;
         return;
       }
       r.el.classList.remove('in-corso');
@@ -51,6 +67,7 @@ export function creaRiquadri(contenitore, alCambio) {
       for (const r of [...fissi, ...inCorso.values()]) r.el.remove();
       fissi = [];
       inCorso.clear();
+      numero = 0;
       alCambio(0);
     },
   };

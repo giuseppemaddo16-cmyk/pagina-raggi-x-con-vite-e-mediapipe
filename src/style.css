@@ -51,8 +51,57 @@ button {
 button:focus-visible { outline: 2px solid #c9b6ff; outline-offset: 3px; }
 
 #riquadri { position: fixed; inset: 0; pointer-events: none; }
-.riquadro { position: absolute; border: 1px solid #fff; box-shadow: 0 0 3px rgb(0 0 0 / .7), inset 0 0 3px rgb(0 0 0 / .7); }
-.riquadro.in-corso { border-style: dashed; }
+.riquadro {
+  --tacca: rgb(255 255 255 / .6);
+  position: absolute;
+  outline: 1px solid rgb(201 182 255 / .4);
+  outline-offset: -1px;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / .8));
+}
+.riquadro.in-corso { outline: 1px dashed #fff; }
+
+/* Angoli bianchi */
+.riquadro::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  --l: min(22px, 40%);
+  --o: linear-gradient(#fff, #fff);
+  background:
+    var(--o) 0 0 / var(--l) 3px, var(--o) 0 0 / 3px var(--l),
+    var(--o) 100% 0 / var(--l) 3px, var(--o) 100% 0 / 3px var(--l),
+    var(--o) 0 100% / var(--l) 3px, var(--o) 0 100% / 3px var(--l),
+    var(--o) 100% 100% / var(--l) 3px, var(--o) 100% 100% / 3px var(--l);
+  background-repeat: no-repeat;
+}
+
+/* Tacche: corte ogni 10 px, lunghe ogni 50, sopra e a sinistra */
+.riquadro::after, .riquadro i { content: ""; position: absolute; }
+.riquadro::after {
+  inset: -11px 0 auto;
+  height: 7px;
+  background:
+    repeating-linear-gradient(90deg, var(--tacca) 0 1px, transparent 1px 50px),
+    repeating-linear-gradient(90deg, var(--tacca) 0 1px, transparent 1px 10px) 0 100% / 100% 4px no-repeat;
+}
+.riquadro i {
+  inset: 0 auto 0 -11px;
+  width: 7px;
+  background:
+    repeating-linear-gradient(var(--tacca) 0 1px, transparent 1px 50px),
+    repeating-linear-gradient(var(--tacca) 0 1px, transparent 1px 10px) 100% 0 / 4px 100% no-repeat;
+}
+
+.dati {
+  position: absolute;
+  top: 0;
+  white-space: pre;
+  font: 11px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+.dati[data-lato="destra"] { left: calc(100% + 10px); }
+.dati[data-lato="sinistra"] { right: calc(100% + 18px); text-align: right; }
+.dati[data-lato="dentro"] { left: 10px; top: auto; bottom: 10px; }
 
 #cancella, #aiuto {
   position: fixed;

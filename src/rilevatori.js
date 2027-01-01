@@ -21,13 +21,22 @@ async function crea(Tipo, motore, modello, opzioni) {
 export async function caricaRilevatori() {
   const motore = await FilesetResolver.forVisionTasks(WASM);
   const viso = await crea(FaceLandmarker, motore,
-    `${MODELLI}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, { numFaces: 1 });
+    `${MODELLI}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, {
+      numFaces: 1, outputFacialTransformationMatrixes: true, outputFaceBlendshapes: true,
+    });
   const mani = await crea(HandLandmarker, motore,
     `${MODELLI}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, { numHands: 2 });
 
   return (video, tempo) => {
-    const { faceLandmarks } = viso.detectForVideo(video, tempo);
-    const { landmarks, worldLandmarks } = mani.detectForVideo(video, tempo);
-    return { viso: faceLandmarks[0] ?? null, mani: landmarks, maniMondo: worldLandmarks };
+    const f = viso.detectForVideo(video, tempo);
+    const m = mani.detectForVideo(video, tempo);
+    return {
+      viso: f.faceLandmarks[0] ?? null,
+      matrice: f.facialTransformationMatrixes[0]?.data ?? null,
+      bocca: f.faceBlendshapes[0]?.categories.find((c) => c.categoryName === 'jawOpen')?.score ?? 0,
+      mani: m.landmarks,
+      maniMondo: m.worldLandmarks,
+      destre: m.handedness.map((h) => h[0].categoryName === 'Right'),
+    };
   };
 }

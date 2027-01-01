@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { creaCranio } from './cranio.js';
+import { creaMani } from './mani.js';
 import { creaPizzico } from './pizzico.js';
 import { creaPunti } from './punti.js';
+import { creaMaterialeOsso, creaRaggiX } from './raggix.js';
 import { caricaRilevatori } from './rilevatori.js';
 import { creaRiquadri } from './riquadri.js';
 import { creaProiezione } from './schermo.js';
@@ -9,10 +13,12 @@ import { avviaWebcam } from './webcam.js';
 const $ = (id) => document.getElementById(id);
 const video = $('webcam');
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('scena'), alpha: true, antialias: true });
-const scena = new THREE.Scene();
-const camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1); // 1 unità = 1 pixel, y verso il basso
-const aggiornaPunti = creaPunti(scena);
+const renderer = new THREE.WebGLRenderer({ canvas: $('scena'), alpha: true, antialias: true, stencil: true });
+renderer.autoClear = false;
+const scenaPunti = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(0, 1, 0, 1, -5000, 5000); // 1 unità = 1 pixel, y verso il basso
+const aggiornaPunti = creaPunti(scenaPunti);
+const raggiX = creaRaggiX(renderer, video);
 
 const riquadri = creaRiquadri($('riquadri'), (quanti) => {
   $('cancella').hidden = quanti === 0;
@@ -32,6 +38,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => location.relo
 function ridimensiona() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight, false);
+  raggiX.ridimensiona(innerWidth, innerHeight);
   camera.right = innerWidth;
   camera.bottom = innerHeight;
   camera.updateProjectionMatrix();
@@ -46,26 +53,73 @@ function avvisa(testo, riprova = false) {
 }
 
 let rileva = null;
+let cranio = null;
+let mani = null;
 let ultimoFotogramma = -1;
 let fotogrammi = 0;
 let inizioConteggio = performance.now();
+let ultimiDati = 0;
+
+async function caricaOssa() {
+  const loader = new GLTFLoader();
+  const [testa, mano] = await Promise.all(['cranio', 'mano'].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}${n}.glb`)));
+  const materiale = creaMaterialeOsso();
+  cranio = creaCranio(testa.scene, materiale);
+  mani = creaMani(mano.scene, materiale);
+}
+
+const dentro = (p, r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+
+function righeDati(r, viso, datiCranio, maniSchermo, destre) {
+  const righe = [];
+  if (viso && datiCranio && dentro(viso[168], r)) {
+    righe.push('CRANIO', `dist  ${datiCranio.distanza} cm`, `giro  ${datiCranio.giro}°`, `bocca ${datiCranio.bocca}%`);
+  }
+  maniSchermo.forEach((m, i) => {
+    if (dentro(m[9], r)) righe.push(`MANO ${destre[i] ? 'DX' : 'SX'}`, '27 ossa');
+  });
+  return righe;
+}
 
 function ciclo() {
   if (video.readyState < 2 || video.currentTime === ultimoFotogramma) return;
   ultimoFotogramma = video.currentTime;
 
   const tempo = performance.now();
-  const { viso, mani, maniMondo } = rileva(video, tempo);
-  const proietta = creaProiezione(video, innerWidth, innerHeight);
-  const maniSchermo = mani.map((m) => m.map(proietta));
-  aggiornaPizzico(maniSchermo, maniMondo, tempo);
-  aggiornaPunti(viso?.map(proietta), maniSchermo, renderer.getPixelRatio());
-  renderer.render(scena, camera);
+  const dati = rileva(video, tempo);
+  const proiezione = creaProiezione(video, innerWidth, innerHeight);
+  const viso = dati.viso?.map(proiezione.punto) ?? null;
+  const maniSchermo = dati.mani.map((m) => m.map(proiezione.punto));
+
+  aggiornaPizzico(maniSchermo, dati.maniMondo, tempo);
+  aggiornaPunti(viso, maniSchermo, renderer.getPixelRatio());
+  cranio.inquadra(proiezione, innerWidth, innerHeight);
+  const datiCranio = cranio.aggiorna(dati.matrice, viso, dati.bocca, tempo);
+  mani.aggiorna(maniSchermo, dati.destre);
+
+  const elenco = riquadri.elenco();
+  renderer.clear();
+  raggiX.disegna({
+    riquadri: elenco,
+    proiezione,
+    larghezza: innerWidth,
+    camera,
+    disegnaOssa() {
+      renderer.render(cranio.scena, cranio.camera);
+      renderer.render(mani.scena, camera);
+    },
+  });
+  renderer.render(scenaPunti, camera);
+
+  if (tempo - ultimiDati > 120) {
+    ultimiDati = tempo;
+    for (const r of elenco) riquadri.scriviDati(r, righeDati(r, viso, datiCranio, maniSchermo, dati.destre));
+  }
 
   fotogrammi++;
   const passati = performance.now() - inizioConteggio;
   if (passati > 500) {
-    $('stato').textContent = `Viso: ${viso ? 'sì' : 'no'} · Mani: ${mani.length} · ${Math.round(fotogrammi * 1000 / passati)} fps`;
+    $('stato').textContent = `Viso: ${viso ? 'sì' : 'no'} · Mani: ${maniSchermo.length} · ${Math.round(fotogrammi * 1000 / passati)} fps`;
     $('stato').hidden = false;
     fotogrammi = 0;
     inizioConteggio = performance.now();
@@ -83,9 +137,10 @@ async function avvia() {
     const traccia = await avviaWebcam(video);
     traccia.onended = () => ferma('La webcam si è scollegata.');
     if (!rileva) {
-      avvisa('Carico il riconoscimento di viso e mani…');
-      rileva = await caricaRilevatori().catch((e) => {
-        throw new Error('Non riesco a caricare il riconoscimento. Controlla la connessione e riprova.', { cause: e });
+      avvisa('Carico le ossa e il riconoscimento…');
+      await Promise.all([caricaOssa(), caricaRilevatori().then((r) => { rileva = r; })]).catch((e) => {
+        rileva = null;
+        throw new Error('Non riesco a caricare tutto. Controlla la connessione e riprova.', { cause: e });
       });
     }
     avvisa('');

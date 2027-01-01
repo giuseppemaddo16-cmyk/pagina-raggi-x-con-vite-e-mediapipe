@@ -4,6 +4,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { grandezzaMano } from './pizzico.js';
+import { soloDentro } from './raggix.js';
 
 const VIOLA = 0xc9b6ff;
 const PUNTE = new Set([4, 8, 12, 16, 20]);
@@ -20,9 +21,9 @@ const limita = (v, min, max) => Math.min(max, Math.max(min, v));
 // Segmenti con spessore vero (le linee WebGL normali sono sempre di 1 pixel).
 function creaSegmenti(scena, massimo, spessore, opacita) {
   const geo = new LineSegmentsGeometry().setPositions(new Float32Array(massimo * 6));
-  const linee = new LineSegments2(geo, new LineMaterial({
+  const linee = new LineSegments2(geo, soloDentro(new LineMaterial({
     color: VIOLA, linewidth: spessore, transparent: true, opacity: opacita, depthTest: false,
-  }));
+  }), false));
   linee.frustumCulled = false;
   scena.add(linee);
   const dati = geo.attributes.instanceStart.data;
@@ -44,7 +45,7 @@ function creaDischi(scena, massimo) {
   };
   const pos = attributo('position', 3);
   const aspetto = attributo('aspetto', 3); // raggio in pixel, opacità, anello 0/1
-  const materiale = new THREE.ShaderMaterial({
+  const materiale = soloDentro(new THREE.ShaderMaterial({
     transparent: true,
     depthTest: false,
     uniforms: { pixel: { value: 1 } },
@@ -72,7 +73,7 @@ function creaDischi(scena, massimo) {
         float a = max(forma, alone);
         gl_FragColor = vec4(mix(vec3(0.66, 0.53, 1.0), vec3(1.0), forma), a * vAspetto.y);
       }`,
-  });
+  }), false);
   const dischi = new THREE.Points(geo, materiale);
   dischi.frustumCulled = false;
   scena.add(dischi);
@@ -91,7 +92,7 @@ function creaDischi(scena, massimo) {
   };
 }
 
-// Viso e mani in pixel dello schermo.
+// Viso e mani in pixel dello schermo. Dentro i riquadri spariscono: lì ci sono le ossa.
 export function creaPunti(scena) {
   const rete = creaSegmenti(scena, RETE.length, 0.6, 0.2);
   const contorni = creaSegmenti(scena, CONTORNI.length, 1.2, 0.75);
